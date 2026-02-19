@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="description" content="SkyCast Weather Dashboard - Real time weather updates"/>
+<title>SkyCast — Weather Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,900;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+/* ===== RESET ===== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#04091a;
+  --card:rgba(10,22,55,0.82);
+  --border:rgba(80,140,255,0.22);
+  --a1:#2563eb;
+  --a2:#06b6d4;
+  --gold:#f0c674;
+  --text:#e8f0ff;
+  --muted:#6b84b8;
+  --red:#f87171;
+  --pf:'Playfair Display',Georgia,serif;
+  --dm:'DM Sans',sans-serif;
+}
+
+html{font-size:16px;scroll-behavior:smooth}
+body{
+  font-family:var(--dm);
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* ===== ANIMATED BG ===== */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg-grad{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 90% 60% at 10% 5%,rgba(37,99,235,.22) 0%,transparent 55%),
+    radial-gradient(ellipse 70% 50% at 90% 95%,rgba(6,182,212,.15) 0%,transparent 55%),
+    linear-gradient(160deg,#04091a 0%,#060f28 60%,#020712 100%);
+}
+canvas#stars{position:absolute;inset:0;width:100%;height:100%}
+
+.orb{position:absolute;border-radius:50%;filter:blur(90px);pointer-events:none}
+.orb1{width:600px;height:600px;background:rgba(37,99,235,.1);top:-200px;left:-200px;animation:op 14s ease-in-out infinite alternate}
+.orb2{width:450px;height:450px;background:rgba(6,182,212,.09);bottom:-150px;right:-150px;animation:op 10s ease-in-out infinite alternate;animation-delay:-4s}
+.orb3{width:300px;height:300px;background:rgba(124,58,237,.08);top:45%;left:45%;animation:op 18s ease-in-out infinite alternate;animation-delay:-8s}
+@keyframes op{from{opacity:.4;transform:scale(1)}to{opacity:.9;transform:scale(1.15)}}
+
+/* clouds */
+.cloud{position:absolute;background:rgba(255,255,255,.025);border-radius:60px;filter:blur(18px)}
+.cl1{width:280px;height:55px;top:10%;animation:drift 38s linear infinite}
+.cl2{width:200px;height:40px;top:30%;animation:drift 52s linear infinite;animation-delay:-18s}
+.cl3{width:380px;height:70px;top:60%;animation:drift 44s linear infinite;animation-delay:-9s;opacity:.5}
+@keyframes drift{from{left:-25%}to{left:115%}}
+
+/* rain */
+#rain{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}
+.rd{position:absolute;width:1.5px;background:linear-gradient(to bottom,transparent,rgba(150,210,255,.55));border-radius:2px;animation:fall linear infinite}
+@keyframes fall{0%{transform:translateY(-50px);opacity:0}10%{opacity:1}90%{opacity:.7}100%{transform:translateY(105vh);opacity:0}}
+
+/* ===== LAYOUT ===== */
+.shell{position:relative;z-index:10;max-width:960px;margin:0 auto;padding:50px 22px 80px}
+
+/* ===== LOADER ===== */
+#loader{
+  position:fixed;inset:0;z-index:9999;
+  background:rgba(4,9,26,.92);backdrop-filter:blur(10px);
+  display:none;align-items:center;justify-content:center;flex-direction:column;gap:20px
+}
+#loader.on{display:flex}
+.spin{width:80px;height:80px;position:relative}
+.spin-r{
+  position:absolute;inset:0;border-radius:50%;
+  border:3px solid transparent;
+  border-top-color:var(--a1);border-right-color:var(--a2);
+  animation:spin 1s linear infinite
+}
+.spin-r2{
+  position:absolute;inset:10px;border-radius:50%;
+  border:2px solid transparent;border-bottom-color:#7c3aed;
+  animation:spin .7s linear infinite reverse
+}
+.spin-ico{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.8rem;animation:flt 2s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes flt{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.loader-txt{font-family:var(--pf);font-style:italic;color:var(--muted);font-size:1rem;animation:pulse 1.5s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.5}to{opacity:1}}
+
+/* ===== BACK TO TOP ===== */
+#btt{
+  position:fixed;bottom:26px;right:26px;z-index:999;
+  width:44px;height:44px;border-radius:50%;
+  background:linear-gradient(135deg,var(--a1),var(--a2));
+  color:#fff;border:none;cursor:pointer;font-size:1.1rem;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;transform:translateY(14px);transition:opacity .3s,transform .3s,box-shadow .3s;
+  box-shadow:0 4px 22px rgba(37,99,235,.5)
+}
+#btt.show{opacity:1;transform:translateY(0)}
+#btt:hover{transform:translateY(-3px);box-shadow:0 8px 30px rgba(37,99,235,.7)}
+
+/* ===== HEADER ===== */
+.hdr{text-align:center;margin-bottom:44px;animation:sld .8s cubic-bezier(.22,1,.36,1) both}
+@keyframes sld{from{opacity:0;transform:translateY(-28px)}to{opacity:1;transform:none}}
+
+.logo-row{display:inline-flex;align-items:center;gap:12px;margin-bottom:8px}
+.logo-mark{font-size:2rem;color:var(--a2);display:inline-block;animation:rot 10s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+.logo-txt{
+  font-family:var(--pf);font-size:3rem;font-weight:900;letter-spacing:-.02em;
+  background:linear-gradient(135deg,#fff 0%,var(--a2) 50%,var(--gold) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  background-size:200%;animation:gs 5s ease-in-out infinite alternate
+}
+@keyframes gs{from{background-position:0%}to{background-position:100%}}
+
+.logo-sub{font-family:var(--pf);font-style:italic;color:var(--muted);font-size:.95rem;letter-spacing:.06em;margin-bottom:16px}
+
+.hdr-deco{display:flex;align-items:center;justify-content:center;gap:12px}
+.hdr-ln{display:block;width:80px;height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent)}
+.hdr-dia{color:var(--gold);font-size:.8rem;animation:twk 2.5s ease-in-out infinite}
+@keyframes twk{0%,100%{opacity:.3}50%{opacity:1}}
+
+/* ===== SEARCH ===== */
+.srch-wrap{margin-bottom:22px;animation:su .8s .15s cubic-bezier(.22,1,.36,1) both}
+@keyframes su{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+
+.srch-box{
+  background:rgba(8,20,50,.75);backdrop-filter:blur(22px);
+  border:1px solid var(--border);border-radius:20px;padding:10px;
+  box-shadow:0 8px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.05);
+  transition:border-color .35s,box-shadow .35s
+}
+.srch-box:focus-within{
+  border-color:rgba(37,99,235,.65);
+  box-shadow:0 8px 44px rgba(0,0,0,.5),0 0 0 4px rgba(37,99,235,.14),inset 0 1px 0 rgba(255,255,255,.05)
+}
+
+.srch-row{display:flex;align-items:center;gap:10px}
+.srch-ico{font-size:1.2rem;padding:0 6px;transition:transform .3s}
+.srch-box:focus-within .srch-ico{transform:scale(1.25)}
+
+.srch-inp{
+  flex:1;background:transparent;border:none;outline:none;
+  font-family:var(--pf);font-size:1.15rem;color:var(--text);
+  padding:12px 8px;caret-color:var(--a2);letter-spacing:.02em
+}
+.srch-inp::placeholder{color:var(--muted);font-style:italic}
+
+.srch-btn{
+  background:linear-gradient(135deg,var(--a1),var(--a2));
+  border:none;border-radius:13px;padding:13px 26px;
+  color:#fff;font-family:var(--pf);font-size:1rem;font-weight:600;
+  cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  transition:transform .2s,box-shadow .2s;
+  box-shadow:0 4px 20px rgba(37,99,235,.45)
+}
+.srch-btn:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 8px 28px rgba(37,99,235,.65)}
+.srch-btn:active{transform:scale(.97)}
+.btn-arr{transition:transform .25s}
+.srch-btn:hover .btn-arr{transform:translateX(4px)}
+
+.err{
+  display:none;align-items:center;gap:8px;
+  padding:8px 12px 2px;color:var(--red);font-size:.88rem;font-style:italic
+}
+.err.show{display:flex;animation:shk .4s ease}
+@keyframes shk{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* ===== HISTORY ===== */
+#histWrap{margin-bottom:32px;animation:su .8s .25s cubic-bezier(.22,1,.36,1) both}
+.hist-inner{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hist-lbl{font-family:var(--pf);font-style:italic;font-size:.82rem;color:var(--muted);white-space:nowrap}
+.hist-chips{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.hc{
+  font-family:var(--pf);
+  background:rgba(37,99,235,.1);border:1px solid rgba(37,99,235,.25);
+  color:var(--text);border-radius:999px;padding:6px 16px;font-size:.85rem;
+  cursor:pointer;transition:all .25s;animation:pop .35s cubic-bezier(.34,1.56,.64,1) both
+}
+.hc:hover{background:rgba(37,99,235,.3);border-color:var(--a2);transform:translateY(-2px) scale(1.04);box-shadow:0 4px 16px rgba(37,99,235,.3)}
+@keyframes pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
+.hist-clr{
+  background:transparent;border:1px solid rgba(248,113,113,.3);color:var(--red);
+  border-radius:999px;padding:6px 14px;font-size:.78rem;cursor:pointer;white-space:nowrap;transition:all .25s
+}
+.hist-clr:hover{background:rgba(248,113,113,.1);border-color:var(--red)}
+
+/* ===== CURRENT CARD ===== */
+#curWrap{margin-bottom:40px}
+.cur-card{
+  background:var(--card);backdrop-filter:blur(28px);
+  border:1px solid var(--border);border-radius:28px;
+  padding:40px 40px 36px;position:relative;overflow:hidden;
+  box-shadow:0 20px 80px rgba(0,0,0,.6),0 0 0 1px rgba(80,140,255,.08),inset 0 1px 0 rgba(255,255,255,.06)
+}
+
+/* condition overlays */
+.cur-card::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  border-radius:28px;transition:background .8s;z-index:0
+}
+.cur-card.sunny::before{background:radial-gradient(ellipse at top right,rgba(251,191,36,.12) 0%,transparent 60%)}
+.cur-card.rainy::before{background:radial-gradient(ellipse at top,rgba(96,165,250,.15) 0%,transparent 60%)}
+.cur-card.cloudy::before{background:radial-gradient(ellipse at top right,rgba(148,163,184,.1) 0%,transparent 60%)}
+.cur-card.stormy::before{background:radial-gradient(ellipse at top,rgba(139,92,246,.18) 0%,transparent 60%)}
+.cur-card.snowy::before{background:radial-gradient(ellipse at top,rgba(224,242,254,.1) 0%,transparent 60%)}
+.cur-card.night::before{background:radial-gradient(ellipse at top right,rgba(30,27,75,.25) 0%,transparent 60%)}
+
+/* glow */
+.card-glow{position:absolute;top:-100px;right:-100px;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(6,182,212,.12) 0%,transparent 65%);pointer-events:none;animation:gp 4s ease-in-out infinite alternate;z-index:0}
+@keyframes gp{from{transform:scale(.9);opacity:.5}to{transform:scale(1.1);opacity:1}}
+
+.cur-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;position:relative;z-index:1}
+
+.cur-loc{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.cur-pin{font-size:1.2rem;animation:pb 2s ease-in-out infinite}
+@keyframes pb{0%,100%{transform:none}50%{transform:translateY(-4px)}}
+
+.cur-city{font-family:var(--pf);font-size:2.4rem;font-weight:700;line-height:1.1;background:linear-gradient(135deg,#fff,var(--a2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.cur-ctry{font-family:var(--pf);font-size:.85rem;color:var(--a2);letter-spacing:.12em;text-transform:uppercase}
+.cur-date{font-family:var(--pf);font-style:italic;color:var(--muted);font-size:.88rem;margin:8px 0 14px}
+
+.cur-temp-row{display:flex;align-items:flex-start;gap:4px;line-height:1;margin-bottom:10px}
+.cur-temp{font-family:var(--pf);font-size:6rem;font-weight:900;letter-spacing:-.04em;background:linear-gradient(160deg,#fff 0%,var(--a2) 60%,var(--gold) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.cur-deg{font-family:var(--pf);font-size:2.2rem;color:var(--muted);margin-top:16px}
+.cur-desc{font-family:var(--pf);font-style:italic;font-size:1.05rem;color:var(--muted);text-transform:capitalize;letter-spacing:.04em}
+
+/* icon */
+.icon-bubble{position:relative;width:140px;height:140px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cur-icon{width:100px;height:100px;position:relative;z-index:3;filter:drop-shadow(0 6px 20px rgba(6,182,212,.55));animation:ico 3.5s ease-in-out infinite}
+@keyframes ico{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-12px) rotate(3deg)}}
+.ir{position:absolute;border-radius:50%;border:1px solid rgba(6,182,212,.2);animation:re 3s ease-out infinite}
+.ir1{width:110px;height:110px;animation-delay:0s}
+.ir2{width:130px;height:130px;animation-delay:.8s;opacity:.6}
+.ir3{width:152px;height:152px;animation-delay:1.6s;opacity:.3}
+@keyframes re{0%{transform:scale(.8);opacity:0}30%{opacity:1}100%{transform:scale(1.25);opacity:0}}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:30px;position:relative;z-index:1}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+.sc{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+  border-radius:18px;padding:18px 16px;display:flex;align-items:center;gap:12px;
+  transition:all .3s;cursor:default
+}
+.sc:hover{background:rgba(37,99,235,.13);border-color:rgba(37,99,235,.38);transform:translateY(-4px) scale(1.02);box-shadow:0 8px 28px rgba(37,99,235,.22)}
+.sc-ico{font-size:1.5rem;flex-shrink:0}
+.sc-val{font-family:var(--pf);font-size:1.12rem;font-weight:700}
+.sc-key{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}
+
+/* ===== FORECAST ===== */
+#fcWrap{margin-bottom:40px}
+.sec-hdr{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.sec-ttl{font-family:var(--pf);font-size:1.4rem;font-weight:700;white-space:nowrap}
+.sec-ln{flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+
+.fc-scroll{overflow-x:auto;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:var(--a1) transparent}
+.fc-scroll::-webkit-scrollbar{height:4px}
+.fc-scroll::-webkit-scrollbar-thumb{background:var(--a1);border-radius:99px}
+.fc-track{display:flex;gap:16px;min-width:max-content;padding:4px 2px}
+
+.fc-card{
+  background:rgba(8,20,50,.75);backdrop-filter:blur(20px);border:1px solid var(--border);
+  border-radius:22px;padding:22px 20px;min-width:140px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  transition:all .3s cubic-bezier(.34,1.56,.64,1);box-shadow:0 4px 24px rgba(0,0,0,.4)
+}
+.fc-card:hover{transform:translateY(-10px) scale(1.04);border-color:rgba(37,99,235,.55);background:rgba(37,99,235,.13);box-shadow:0 16px 40px rgba(37,99,235,.28)}
+.fc-day{font-family:var(--pf);font-size:.85rem;font-weight:600;color:var(--muted)}
+.fc-ico{width:58px;height:58px;filter:drop-shadow(0 2px 10px rgba(6,182,212,.4));transition:transform .3s}
+.fc-card:hover .fc-ico{transform:scale(1.15) rotate(5deg)}
+.fc-temp{font-family:var(--pf);font-size:1.6rem;font-weight:900;letter-spacing:-.02em}
+.fc-hl{font-family:var(--pf);font-size:.75rem;color:var(--muted);font-style:italic}
+.fc-desc{font-family:var(--pf);font-size:.74rem;color:var(--muted);text-transform:capitalize;font-style:italic}
+
+/* ===== FOOTER ===== */
+.footer{text-align:center;padding-top:28px;border-top:1px solid rgba(255,255,255,.05);color:var(--muted);font-size:.82rem;line-height:2}
+.footer a{color:var(--a2);text-decoration:none}
+.footer a:hover{text-decoration:underline}
+.footer-brand{font-family:var(--pf);font-style:italic;font-size:.78rem;opacity:.6}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:700px){
+  .shell{padding:32px 14px 60px}
+  .logo-txt{font-size:2.2rem}
+  .cur-card{padding:26px 18px}
+  .cur-temp{font-size:4.5rem}
+  .cur-city{font-size:1.8rem}
+  .icon-bubble{width:110px;height:110px}
+  .cur-icon{width:80px;height:80px}
+}
+@media(max-width:450px){
+  .srch-btn .btn-txt{display:none}
+  .srch-btn{border-radius:50%;padding:13px 15px}
+  .cur-temp{font-size:3.8rem}
+}
+
+/* ===== ENTER ANIMATION FOR CARD ===== */
+@keyframes cardIn{
+  from{opacity:0;transform:translateY(36px) scale(.97)}
+  to  {opacity:1;transform:none}
+}
+.card-animate{animation:cardIn .65s cubic-bezier(.22,1,.36,1) both}
+
+@keyframes statIn{
+  from{opacity:0;transform:scale(.85) translateY(10px)}
+  to  {opacity:1;transform:none}
+}
+.stat-animate{animation:statIn .5s cubic-bezier(.34,1.56,.64,1) both}
+</style>
+</head>
+<body>
+
+<!-- BG -->
+<div class="bg">
+  <div class="bg-grad"></div>
+  <canvas id="stars"></canvas>
+  <div class="cloud cl1"></div>
+  <div class="cloud cl2"></div>
+  <div class="cloud cl3"></div>
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+</div>
+<div id="rain"></div>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="spin">
+    <div class="spin-r"></div>
+    <div class="spin-r2"></div>
+    <div class="spin-ico">⛅</div>
+  </div>
+  <p class="loader-txt">Reading the skies…</p>
+</div>
+
+<!-- BACK TO TOP -->
+<button id="btt" aria-label="Back to top">↑</button>
+
+<main class="shell">
+
+  <!-- HEADER -->
+  <header class="hdr">
+    <div class="logo-row">
+      <span class="logo-mark">◈</span>
+      <h1 class="logo-txt">SkyCast</h1>
+    </div>
+    <p class="logo-sub">Your personal weather oracle</p>
+    <div class="hdr-deco">
+      <span class="hdr-ln"></span>
+      <span class="hdr-dia">✦</span>
+      <span class="hdr-ln"></span>
+    </div>
+  </header>
+
+  <!-- SEARCH -->
+  <section class="srch-wrap">
+    <div class="srch-box">
+      <div class="srch-row">
+        <span class="srch-ico">🔍</span>
+        <input id="searchInput" class="srch-inp" type="text"
+          placeholder="Enter city name…" autocomplete="off" spellcheck="false"/>
+        <button id="searchBtn" class="srch-btn">
+          <span class="btn-txt">Search</span>
+          <span class="btn-arr">→</span>
+        </button>
+      </div>
+      <div class="err" id="errBox">
+        <span>⚠</span><span id="errTxt"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="histWrap" style="display:none">
+    <div class="hist-inner">
+      <span class="hist-lbl">Recent</span>
+      <div class="hist-chips" id="histChips"></div>
+      <button class="hist-clr" id="histClear">✕ Clear</button>
+    </div>
+  </section>
+
+  <!-- CURRENT -->
+  <section id="curWrap" style="display:none">
+    <div class="cur-card" id="curCard">
+      <div class="card-glow"></div>
+      <div class="cur-top">
+        <div style="flex:1;min-width:200px">
+          <div class="cur-loc">
+            <span class="cur-pin">📍</span>
+            <div>
+              <div class="cur-city" id="curCity"></div>
+              <div class="cur-ctry" id="curCtry"></div>
+            </div>
+          </div>
+          <div class="cur-date" id="curDate"></div>
+          <div class="cur-temp-row">
+            <span class="cur-temp" id="curTemp"></span>
+            <span class="cur-deg">°C</span>
+          </div>
+          <div class="cur-desc" id="curDesc"></div>
+        </div>
+        <div class="icon-bubble">
+          <img class="cur-icon" id="curIcon" src="" alt=""/>
+          <div class="ir ir1"></div>
+          <div class="ir ir2"></div>
+          <div class="ir ir3"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats">
+        <div class="sc"><span class="sc-ico">💧</span><div><div class="sc-val" id="sHum">—</div><div class="sc-key">Humidity</div></div></div>
+        <div class="sc"><span class="sc-ico">💨</span><div><div class="sc-val" id="sWnd">—</div><div class="sc-key">Wind</div></div></div>
+        <div class="sc"><span class="sc-ico">🌡️</span><div><div class="sc-val" id="sFl">—</div><div class="sc-key">Feels Like</div></div></div>
+        <div class="sc"><span class="sc-ico">👁️</span><div><div class="sc-val" id="sVis">—</div><div class="sc-key">Visibility</div></div></div>
+        <div class="sc"><span class="sc-ico">🌅</span><div><div class="sc-val" id="sSr">—</div><div class="sc-key">Sunrise</div></div></div>
+        <div class="sc"><span class="sc-ico">🌇</span><div><div class="sc-val" id="sSs">—</div><div class="sc-key">Sunset</div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FORECAST -->
+  <section id="fcWrap" style="display:none">
+    <div class="sec-hdr">
+      <span>📅</span>
+      <h2 class="sec-ttl">5-Day Forecast</h2>
+      <span class="sec-ln"></span>
+    </div>
+    <div class="fc-scroll"><div class="fc-track" id="fcTrack"></div></div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <p>Powered by <a href="https://openweathermap.org" target="_blank" rel="noopener">OpenWeatherMap</a></p>
+    <p class="footer-brand">SkyCast &copy; 2025 — Built with ♥</p>
+  </footer>
+
+</main>
+
+<script>
+'use strict';
+
+const KEY  = '5501e1d2458233428b564c5d0ff7bad7';
+const BASE = 'https://api.openweathermap.org/data/2.5';
+
+/* shortcuts */
+const G  = id => document.getElementById(id);
+const SI = G('searchInput');
+const SB = G('searchBtn');
+
+/* ── STARS ── */
+(function(){
+  const c = G('stars'), ctx = c.getContext('2d');
+  let S = [];
+  function resize(){
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    S = Array.from({length: Math.floor(c.width*c.height/5500)}, () => ({
+      x: Math.random()*c.width, y: Math.random()*c.height,
+      r: Math.random()*1.3+.3,
+      ph: Math.random()*Math.PI*2,
+      sp: Math.random()*.015+.003,
+      col: Math.random()>.8?'#f0c674':'#a5c8ff'
+    }));
+  }
+  let t=0;
+  (function draw(){
+    ctx.clearRect(0,0,c.width,c.height); t+=.5;
+    S.forEach(s=>{
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle = s.col;
+      ctx.globalAlpha = .25 + .7*Math.abs(Math.sin(t*s.sp+s.ph));
+      ctx.fill();
+    });
+    ctx.globalAlpha=1;
+    requestAnimationFrame(draw);
+  })();
+  window.addEventListener('resize', resize); resize();
+})();
+
+/* ── RAIN ── */
+function startRain(){
+  const r=G('rain'); r.style.display='block'; r.innerHTML='';
+  for(let i=0;i<75;i++){
+    const d=document.createElement('div'); d.className='rd';
+    d.style.cssText=`left:${Math.random()*100}%;height:${14+Math.random()*32}px;animation-duration:${.4+Math.random()*.7}s;animation-delay:${Math.random()*1.3}s;opacity:${.3+Math.random()*.4}`;
+    r.appendChild(d);
+  }
+}
+function stopRain(){ const r=G('rain'); r.style.display='none'; r.innerHTML=''; }
+
+/* ── BTT ── */
+window.addEventListener('scroll',()=>G('btt').classList.toggle('show',scrollY>300));
+G('btt').addEventListener('click',()=>scrollTo({top:0,behavior:'smooth'}));
+
+/* ── HISTORY ── */
+let hist = [];
+try{ hist=JSON.parse(localStorage.getItem('sc_hist')||'[]'); }catch(e){}
+
+function saveHist(city){
+  hist=[city,...hist.filter(c=>c.toLowerCase()!==city.toLowerCase())].slice(0,8);
+  try{localStorage.setItem('sc_hist',JSON.stringify(hist));}catch(e){}
+  renderHist();
+}
+function renderHist(){
+  const wrap=G('histWrap'), chips=G('histChips');
+  chips.innerHTML='';
+  if(!hist.length){wrap.style.display='none';return;}
+  wrap.style.display='block';
+  hist.forEach((c,i)=>{
+    const b=document.createElement('button');
+    b.className='hc'; b.textContent=c;
+    b.style.animationDelay=i*.05+'s';
+    b.onclick=()=>search(c);
+    chips.appendChild(b);
+  });
+}
+G('histClear').onclick=()=>{
+  hist=[]; try{localStorage.removeItem('sc_hist');}catch(e){} renderHist();
+};
+renderHist();
+
+/* ── ERROR ── */
+let errTimer;
+function showErr(m){
+  G('errTxt').textContent=m;
+  const b=G('errBox'); b.classList.remove('show');
+  void b.offsetWidth; // reflow to restart animation
+  b.classList.add('show');
+  clearTimeout(errTimer);
+  errTimer=setTimeout(()=>b.classList.remove('show'),5000);
+}
+
+/* ── LOADER ── */
+const showLoad=()=>G('loader').classList.add('on');
+const hideLoad=()=>G('loader').classList.remove('on');
+
+/* ── MAIN SEARCH ── */
+async function search(city){
+  const q=(city||'').trim();
+  if(!q){showErr('Please enter a city name.');return;}
+  G('errBox').classList.remove('show');
+  showLoad();
+
+  try{
+    const r = await fetch(`${BASE}/weather?q=${encodeURIComponent(q)}&appid=${KEY}&units=metric`);
+    const d = await r.json();
+
+    if(!r.ok) throw new Error(d.message||`City "${q}" not found.`);
+
+    renderCurrent(d);
+    saveHist(d.name);
+    getForecast(d.name);          // fire and forget
+
+  }catch(e){
+    showErr(e.message||'Something went wrong. Check your internet connection.');
+  }finally{
+    hideLoad();
+  }
+}
+
+async function getForecast(city){
+  try{
+    const r=await fetch(`${BASE}/forecast?q=${encodeURIComponent(city)}&appid=${KEY}&units=metric`);
+    if(r.ok) renderForecast(await r.json());
+  }catch(e){}
+}
+
+/* ── RENDER CURRENT ── */
+function renderCurrent(d){
+  const w=d.weather[0];
+  G('curCity').textContent = d.name;
+  G('curCtry').textContent = (d.sys&&d.sys.country)||'';
+  G('curDate').textContent = new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  G('curTemp').textContent = Math.round(d.main.temp);
+  G('curDesc').textContent = w.description;
+
+  G('sHum').textContent = d.main.humidity+'%';
+  G('sWnd').textContent = Math.round((d.wind?.speed||0)*3.6)+' km/h';
+  G('sFl').textContent  = Math.round(d.main.feels_like)+'°C';
+  G('sVis').textContent = d.visibility?(d.visibility/1000).toFixed(1)+' km':'N/A';
+  G('sSr').textContent  = d.sys?.sunrise ? fmtTime(d.sys.sunrise):'—';
+  G('sSs').textContent  = d.sys?.sunset  ? fmtTime(d.sys.sunset) :'—';
+
+  const ico=G('curIcon');
+  ico.src=`https://openweathermap.org/img/wn/${w.icon}@2x.png`;
+  ico.alt=w.description;
+
+  // theme
+  const card=G('curCard');
+  card.classList.remove('sunny','rainy','cloudy','stormy','snowy','night');
+  if(w.icon.endsWith('n')) card.classList.add('night');
+  else{
+    const m={Clear:'sunny',Rain:'rainy',Drizzle:'rainy',Thunderstorm:'stormy',Snow:'snowy',Clouds:'cloudy',Mist:'cloudy',Haze:'cloudy',Fog:'cloudy'};
+    card.classList.add(m[w.main]||'cloudy');
+  }
+
+  // rain fx
+  ['Rain','Drizzle','Thunderstorm'].includes(w.main)?startRain():stopRain();
+
+  // animate stats
+  document.querySelectorAll('.sc').forEach((el,i)=>{
+    el.style.animation='none';
+    void el.offsetWidth;
+    el.style.animation=`statIn .5s ${i*.07}s cubic-bezier(.34,1.56,.64,1) both`;
+  });
+
+  // show section with animation
+  const wrap=G('curWrap');
+  wrap.style.display='block';
+  card.classList.remove('card-animate');
+  void card.offsetWidth;
+  card.classList.add('card-animate');
+}
+
+/* ── RENDER FORECAST ── */
+function renderForecast(data){
+  const track=G('fcTrack'); track.innerHTML='';
+  const days={};
+  (data.list||[]).forEach(item=>{
+    const d=new Date(item.dt*1000), k=d.toDateString();
+    if(!days[k]){days[k]=item;return;}
+    const p=new Date(days[k].dt*1000);
+    if(Math.abs(d.getHours()-12)<Math.abs(p.getHours()-12)) days[k]=item;
+  });
+  Object.values(days).slice(0,5).forEach((item,i)=>{
+    const d=new Date(item.dt*1000), w=item.weather[0];
+    const c=document.createElement('div'); c.className='fc-card';
+    c.style.animationDelay=i*.1+'s';
+    c.innerHTML=`
+      <div class="fc-day">${fmtDay(d)}</div>
+      <img class="fc-ico" src="https://openweathermap.org/img/wn/${w.icon}@2x.png" alt="${w.description}" loading="lazy"/>
+      <div class="fc-temp">${Math.round(item.main.temp)}°</div>
+      <div class="fc-hl">H:${Math.round(item.main.temp_max||item.main.temp)}° · L:${Math.round(item.main.temp_min||item.main.temp)}°</div>
+      <div class="fc-desc">${w.description}</div>`;
+    track.appendChild(c);
+  });
+  const fw=G('fcWrap'); fw.style.display='block';
+}
+
+/* ── HELPERS ── */
+function fmtTime(unix){
+  return new Date(unix*1000).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true});
+}
+function fmtDay(d){
+  const t=new Date(), tm=new Date(t); tm.setDate(t.getDate()+1);
+  if(d.toDateString()===t.toDateString())  return 'Today';
+  if(d.toDateString()===tm.toDateString()) return 'Tomorrow';
+  return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
+}
+
+/* ── EVENTS ── */
+SB.addEventListener('click', ()=>search(SI.value));
+SI.addEventListener('keydown', e=>{ if(e.key==='Enter') search(SI.value); });
+
+/* ── AUTO LOAD ── */
+search(hist.length ? hist[0] : 'New Delhi');
+</script>
+</body>
+</html>
